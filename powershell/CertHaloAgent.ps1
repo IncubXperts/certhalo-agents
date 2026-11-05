@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Version = "1.1.0"
+$Version = "1.1.1"
 $MaxPerReport = 100   # CertHalo's limit per report
 if (-not $Name) { $Name = [System.Net.Dns]::GetHostName() }
 if ($Name.Length -gt 60) { $Name = $Name.Substring(0, 60) }

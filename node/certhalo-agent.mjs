@@ -7,7 +7,7 @@ import { hostname } from "node:os";
 import net, { isIP } from "node:net";
 import tls from "node:tls";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.1.1";
 const DEFAULT_URL = "https://certhalo.com";
 const DEFAULT_INTERVAL = 21600; // 6 hours
 const MAX_PER_REPORT = 100; // CertHalo's limit per report
@@ -128,15 +128,17 @@ function handshake(socket, host) {
   return new Promise((resolve, reject) => {
     const secure = tls.connect({ socket, servername: isIP(host) ? undefined : host, rejectUnauthorized: false });
     socket.once("close", () => reject(Object.assign(new Error("the connection closed during the TLS handshake"), { code: socket.errored?.code ?? "ECONNRESET" })));
-    secure.once("error", reject);
+    secure.once("error", (err) => {
+      // A server that requires a client certificate (mTLS over TLS 1.2) sends its own, then
+      // refuses us with an alert. Its certificates are what CertHalo checks.
+      const chain = /^ERR_SSL_.*ALERT/.test(err.code ?? "") ? sentChain(secure) : [];
+      if (!chain.length) return reject(err);
+      const protocol = secure.getProtocol() ?? undefined;
+      secure.destroy();
+      resolve({ chain, tls: { protocol } });
+    });
     secure.once("secureConnect", () => {
-      const chain = [];
-      const seen = new Set();
-      // Node links the certificates the server sent, leaf first.
-      for (let c = secure.getPeerCertificate(true); c?.raw && !seen.has(c.fingerprint256); c = c.issuerCertificate) {
-        seen.add(c.fingerprint256);
-        chain.push(toPem(c.raw));
-      }
+      const chain = sentChain(secure);
       const cipher = secure.getCipher();
       const protocol = secure.getProtocol() ?? undefined;
       secure.destroy();
@@ -144,6 +146,17 @@ function handshake(socket, host) {
       resolve({ chain, tls: { protocol, cipher: cipher?.standardName ?? cipher?.name } });
     });
   });
+}
+
+/** The certificates the server sent, leaf first, as PEM. Node links them through issuerCertificate. */
+function sentChain(secure) {
+  const chain = [];
+  const seen = new Set();
+  for (let c = secure.getPeerCertificate(true); c?.raw && !seen.has(c.fingerprint256); c = c.issuerCertificate) {
+    seen.add(c.fingerprint256);
+    chain.push(toPem(c.raw));
+  }
+  return chain;
 }
 
 /**

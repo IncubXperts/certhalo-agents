@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
@@ -24,7 +25,7 @@ import (
 )
 
 const (
-	version         = "1.1.0"
+	version         = "1.1.1"
 	defaultURL      = "https://certhalo.com"
 	defaultInterval = 21600 // 6 hours
 	maxPerReport    = 100   // CertHalo's limit per report
@@ -201,6 +202,13 @@ func parseTarget(s string) (target, error) {
 func observe(t target, timeout time.Duration) observation {
 	o := observation{Host: t.Host, Port: t.Port, ObservedAt: time.Now().UTC().Format(time.RFC3339)}
 	conf := &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}
+	// Called as soon as the server's certificates arrive, so they're kept even if the server
+	// then rejects us for having no client certificate (mTLS over TLS 1.2).
+	var sent [][]byte
+	conf.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
+		sent = raw
+		return nil
+	}
 	if net.ParseIP(t.Host) == nil {
 		conf.ServerName = t.Host
 	}
@@ -217,7 +225,16 @@ func observe(t target, timeout time.Duration) observation {
 	}
 	conn := tls.Client(raw, conf)
 	if err := conn.Handshake(); err != nil {
-		o.Error = classify(err)
+		var opErr *net.OpError
+		if len(sent) == 0 || !errors.As(err, &opErr) || opErr.Op != "remote error" {
+			o.Error = classify(err)
+			return o
+		}
+		// The server sent its certificates, then refused us with an alert: it wants a client
+		// certificate. Its certificates are what CertHalo checks.
+		for _, der := range sent {
+			o.Chain = append(o.Chain, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})))
+		}
 		return o
 	}
 	state := conn.ConnectionState()

@@ -75,6 +75,22 @@ func TestObserveReportsAnUntrustedChain(t *testing.T) {
 	}
 }
 
+// A server that requires a client certificate rejects us after sending its own; that's still reported.
+func TestObserveReportsAServerThatRequiresAClientCertificate(t *testing.T) {
+	for _, v := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		srv.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert, MaxVersion: v}
+		srv.StartTLS()
+		host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "https://"))
+		p, _ := strconv.Atoi(port)
+		o := observe(target{host, p, ""}, 5*time.Second)
+		srv.Close()
+		if o.Error != nil || len(o.Chain) == 0 || !strings.HasPrefix(o.Chain[0], "-----BEGIN CERTIFICATE-----") {
+			t.Fatalf("version %x: observe = %+v", v, o)
+		}
+	}
+}
+
 func TestObserveClassifiesRefusedConnections(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	port := l.Addr().(*net.TCPAddr).Port

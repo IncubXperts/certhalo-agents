@@ -116,3 +116,19 @@ test("LDAP: StartTLS extended operation", async () => {
   assert.deepEqual(no.error, { code: "not_tls", message: "the LDAP server refused StartTLS (result 2)" });
 });
 
+
+test("a server that requires a client certificate still reports its own", async () => {
+  for (const maxVersion of ["TLSv1.2", "TLSv1.3"]) {
+    const server = tls.createServer({ ...credentials, maxVersion, requestCert: true, rejectUnauthorized: true, ca: credentials.cert }, (s) => s.end());
+    server.on("tlsClientError", () => {});
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      const o = await observe({ host: "127.0.0.1", port: server.address().port, proto: "" }, 5);
+      assert.equal(o.error, undefined, `${maxVersion}: ${JSON.stringify(o.error)}`);
+      assert.match(o.chain[0], /^-----BEGIN CERTIFICATE-----/);
+      assert.equal(o.tls.protocol, maxVersion);
+    } finally {
+      server.close();
+    }
+  }
+});

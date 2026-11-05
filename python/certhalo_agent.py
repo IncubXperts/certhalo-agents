@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 DEFAULT_URL = "https://certhalo.com"
 DEFAULT_INTERVAL = 21600  # 6 hours
 MAX_PER_REPORT = 100  # CertHalo's limit per report
@@ -239,7 +239,17 @@ def observe(host, port, timeout=10, proto=""):
         with socket.create_connection((host, port), timeout=timeout) as sock:
             if proto:
                 STARTTLS[proto](sock)
-            with ctx.wrap_socket(sock, server_hostname=None if is_ip(host) else host) as tls:
+            with ctx.wrap_socket(sock, server_hostname=None if is_ip(host) else host, do_handshake_on_connect=False) as tls:
+                try:
+                    tls.do_handshake()
+                except ssl.SSLError as e:
+                    # A server that requires a client certificate (mTLS over TLS 1.2) sends its own, then
+                    # refuses us with an alert. Its certificates are what CertHalo checks (Python 3.13+).
+                    sent = tls.get_unverified_chain() if hasattr(tls, "get_unverified_chain") and "ALERT" in (e.reason or "") else None
+                    if not sent:
+                        raise
+                    o["chain"] = [ssl.DER_cert_to_PEM_cert(d) for d in sent]
+                    return o
                 if hasattr(tls, "get_unverified_chain"):  # Python 3.13+: DER bytes, as the server sent them
                     ders = list(tls.get_unverified_chain())
                 else:

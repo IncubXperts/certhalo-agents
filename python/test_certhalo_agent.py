@@ -108,6 +108,22 @@ class StartTLSTest(unittest.TestCase):
         o = self.observe_via("smtp", opening)
         self.assertTrue(o.get("chain"), o)
 
+    @unittest.skipUnless(hasattr(ssl.SSLSocket, "get_unverified_chain"), "needs Python 3.13+")
+    def test_server_that_requires_a_client_certificate(self):
+        for version in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(os.path.join(self.dir, "cert.pem"), os.path.join(self.dir, "key.pem"))
+            ctx.load_verify_locations(os.path.join(self.dir, "cert.pem"))
+            ctx.verify_mode = ssl.CERT_REQUIRED
+            ctx.maximum_version = version
+            saved, type(self).ctx = type(self).ctx, ctx
+            try:
+                o = self.observe_via("", lambda conn: True)
+            finally:
+                type(self).ctx = saved
+            self.assertNotIn("error", o, version)
+            self.assertTrue(o["chain"][0].startswith("-----BEGIN CERTIFICATE-----"), o)
+
     def test_smtp_without_starttls(self):
         def opening(conn):
             conn.sendall(b"220 mail.corp ESMTP\r\n")
