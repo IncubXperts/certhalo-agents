@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 DEFAULT_URL = "https://certhalo.com"
 DEFAULT_INTERVAL = 21600  # 6 hours
 MAX_PER_REPORT = 100  # CertHalo's limit per report

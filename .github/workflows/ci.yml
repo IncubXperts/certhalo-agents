@@ -25,7 +25,7 @@ jobs:
 
       - if: matrix.agent == 'go'
         uses: actions/setup-go@v5
-        with: { go-version: "1.23" }
+        with: { go-version: "1.27" }
       - if: matrix.agent == 'go'
         working-directory: go
         run: |
