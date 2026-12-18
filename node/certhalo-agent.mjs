@@ -7,7 +7,7 @@ import { hostname } from "node:os";
 import net, { isIP } from "node:net";
 import tls from "node:tls";
 
-export const VERSION = "1.1.1";
+export const VERSION = "1.1.2";
 const DEFAULT_URL = "https://certhalo.com";
 const DEFAULT_INTERVAL = 21600; // 6 hours
 const MAX_PER_REPORT = 100; // CertHalo's limit per report

@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version         = "1.1.1"
+	version         = "1.1.2"
 	defaultURL      = "https://certhalo.com"
 	defaultInterval = 21600 // 6 hours
 	maxPerReport    = 100   // CertHalo's limit per report
