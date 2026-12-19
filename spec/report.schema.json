@@ -96,6 +96,7 @@
                                     "refused",
                                     "reset",
                                     "not_tls",
+                                    "handshake",
                                     "dns",
                                     "other"
                                 ]

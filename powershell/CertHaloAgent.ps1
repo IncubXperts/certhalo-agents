@@ -27,7 +27,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Version = "1.1.2"
+$Version = "1.1.3"
 $MaxPerReport = 100   # CertHalo's limit per report
 if (-not $Name) { $Name = [System.Net.Dns]::GetHostName() }
 if ($Name.Length -gt 60) { $Name = $Name.Substring(0, 60) }
@@ -118,7 +118,11 @@ function ConvertTo-Pem([byte[]]$Der) {
 
 function Get-ErrorCode($Err) {
   $e = $Err
-  while ($e.InnerException) { $e = $e.InnerException }
+  $tlsFailed = $e -is [System.Security.Authentication.AuthenticationException]
+  while ($e.InnerException) {
+    $e = $e.InnerException
+    if ($e -is [System.Security.Authentication.AuthenticationException]) { $tlsFailed = $true }
+  }
   if ($e -is [CertHaloNoTls]) { return 'not_tls' }
   if ($e -is [System.Net.Sockets.SocketException]) {
     switch ($e.SocketErrorCode) {
@@ -131,7 +135,11 @@ function Get-ErrorCode($Err) {
     }
   }
   if ($e -is [System.TimeoutException]) { return 'timeout' }
-  if ($e -is [System.Security.Authentication.AuthenticationException] -or $e -is [System.IO.IOException]) { return 'not_tls' }
+  # A reply that isn't TLS at all (plain HTTP, for example, or the server hanging up) vs a TLS
+  # server we couldn't agree a handshake with (an alert, no shared protocol or cipher).
+  if ($e.Message -match 'frame size|corrupted frame|unexpected packet format|unexpected EOF|0 bytes') { return 'not_tls' }
+  if ($tlsFailed) { return 'handshake' }
+  if ($e -is [System.IO.IOException]) { return 'not_tls' }
   return 'other'
 }
 

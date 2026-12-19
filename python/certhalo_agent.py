@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 DEFAULT_URL = "https://certhalo.com"
 DEFAULT_INTERVAL = 21600  # 6 hours
 MAX_PER_REPORT = 100  # CertHalo's limit per report
@@ -98,7 +98,11 @@ def classify(err):
     if isinstance(err, (ConnectionResetError, BrokenPipeError)):
         return {"code": "reset", "message": message}
     if isinstance(err, ssl.SSLError):
-        return {"code": "not_tls", "message": message}
+        # A reply that isn't TLS at all (plain HTTP, for example) vs a TLS server we couldn't
+        # agree a handshake with (an alert, no shared protocol or cipher).
+        if getattr(err, "reason", None) in ("WRONG_VERSION_NUMBER", "PACKET_LENGTH_TOO_LONG", "HTTP_REQUEST", "RECORD_LAYER_FAILURE"):
+            return {"code": "not_tls", "message": message}
+        return {"code": "handshake", "message": message}
     return {"code": "other", "message": message}
 
 

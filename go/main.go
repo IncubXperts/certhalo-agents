@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	version         = "1.1.2"
+	version         = "1.1.3"
 	defaultURL      = "https://certhalo.com"
 	defaultInterval = 21600 // 6 hours
 	maxPerReport    = 100   // CertHalo's limit per report
@@ -499,8 +499,12 @@ func classify(err error) *obsError {
 		return &obsError{Code: "reset", Message: msg}
 	case errors.As(err, &netErr) && netErr.Timeout():
 		return &obsError{Code: "timeout", Message: msg}
-	case strings.Contains(msg, "tls:") || strings.Contains(msg, "first record does not look like a TLS handshake"):
+	case errors.As(err, new(tls.RecordHeaderError)) || strings.Contains(msg, "first record does not look like a TLS handshake"):
 		return &obsError{Code: "not_tls", Message: msg}
+	case errors.As(err, new(tls.AlertError)) || strings.Contains(msg, "tls:"):
+		// The server speaks TLS but we couldn't agree on a handshake, for example an
+		// ML-DSA-only certificate, or a protocol or cipher neither side shares.
+		return &obsError{Code: "handshake", Message: msg}
 	}
 	return &obsError{Code: "other", Message: msg}
 }
