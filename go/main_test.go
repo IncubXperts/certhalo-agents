@@ -245,3 +245,40 @@ func TestLDAPStartTLS(t *testing.T) {
 		}
 	}
 }
+
+// A server that reads the ClientHello and answers with the given bytes.
+func rawServer(t *testing.T, reply []byte) target {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		c.Read(make([]byte, 4096))
+		c.Write(reply)
+		time.Sleep(200 * time.Millisecond)
+	}()
+	return target{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}
+}
+
+func TestHandshakeFailureIsNotNotTLS(t *testing.T) {
+	// A fatal handshake_failure alert: the server speaks TLS but won't agree on a handshake,
+	// as an ML-DSA-only server does with today's Go.
+	o := observe(rawServer(t, []byte{0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28}), 5*time.Second)
+	if o.Error == nil || o.Error.Code != "handshake" {
+		t.Fatalf("want handshake, got %+v", o.Error)
+	}
+}
+
+func TestPlainHTTPIsNotTLS(t *testing.T) {
+	o := observe(rawServer(t, []byte("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")), 5*time.Second)
+	if o.Error == nil || o.Error.Code != "not_tls" {
+		t.Fatalf("want not_tls, got %+v", o.Error)
+	}
+}

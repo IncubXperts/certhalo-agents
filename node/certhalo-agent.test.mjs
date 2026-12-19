@@ -132,3 +132,24 @@ test("a server that requires a client certificate still reports its own", async 
     }
   }
 });
+
+// A server that reads the ClientHello and answers with the given bytes.
+async function rawServer(reply) {
+  const server = createServer((socket) => socket.once("data", () => socket.end(reply)));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { server, port: server.address().port };
+}
+
+test("a TLS alert is a handshake failure, not 'not TLS'", async () => {
+  const { server, port } = await rawServer(Buffer.from([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28]));
+  const o = await observe({ host: "127.0.0.1", port }, 5);
+  server.close();
+  assert.equal(o.error?.code, "handshake", JSON.stringify(o.error));
+});
+
+test("a plain HTTP reply is not TLS", async () => {
+  const { server, port } = await rawServer("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+  const o = await observe({ host: "127.0.0.1", port }, 5);
+  server.close();
+  assert.equal(o.error?.code, "not_tls", JSON.stringify(o.error));
+});

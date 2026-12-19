@@ -48,6 +48,29 @@ class AgentTest(unittest.TestCase):
         s.close()
         self.assertEqual(agent.observe("127.0.0.1", port, 2)["error"]["code"], "refused")
 
+    def raw_server(self, reply):
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        self.addCleanup(srv.close)
+
+        def serve():
+            c, _ = srv.accept()
+            c.recv(4096)
+            c.sendall(reply)
+            c.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        return srv.getsockname()[1]
+
+    def test_tls_alert_is_a_handshake_failure(self):
+        port = self.raw_server(bytes([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28]))
+        self.assertEqual(agent.observe("127.0.0.1", port, 5)["error"]["code"], "handshake")
+
+    def test_plain_http_is_not_tls(self):
+        port = self.raw_server(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+        self.assertEqual(agent.observe("127.0.0.1", port, 5)["error"]["code"], "not_tls")
+
     def test_needs_a_key_unless_dry_run(self):
         with self.assertRaises(SystemExit):
             agent.parse_args([], env={})

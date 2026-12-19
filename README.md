@@ -97,7 +97,7 @@ Anything that serves a TLS certificate, written in `targets.txt` as `host`, `hos
   | SMTP (mail servers) | `smtp://mail.corp:587` | `mail.corp:25`, `mail.corp:587` |
   | LDAP | `ldap://dc1.corp:389` | `dc1.corp:389` |
 
-  Use the scheme for a service on another port (`smtp://mail.corp:2525`), and `https://` to force TLS from the first byte on one of those ports. A server that doesn't have TLS turned on is reported as `not_tls`, with the reason.
+  Use the scheme for a service on another port (`smtp://mail.corp:2525`), and `https://` to force TLS from the first byte on one of those ports. A server that doesn't have TLS turned on is reported as `not_tls`, with the reason. A server that speaks TLS but can't agree a handshake with the agent (no shared protocol or cipher, or a certificate type the agent can't use yet, such as ML-DSA in the Go agent) is reported as `handshake`.
 - **Servers that require a client certificate (mTLS).** The agent has no client certificate, so the server refuses the connection, but only after sending its own certificate, which is reported as usual. Over TLS 1.2 this needs the Go agent, the Node agent or the Docker image, or the Python agent on Python 3.13 or later; the PowerShell agent reports these servers as an error.
 
 ## Settings

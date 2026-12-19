@@ -7,7 +7,7 @@ import { hostname } from "node:os";
 import net, { isIP } from "node:net";
 import tls from "node:tls";
 
-export const VERSION = "1.1.2";
+export const VERSION = "1.1.3";
 const DEFAULT_URL = "https://certhalo.com";
 const DEFAULT_INTERVAL = 21600; // 6 hours
 const MAX_PER_REPORT = 100; // CertHalo's limit per report
@@ -96,7 +96,10 @@ function classify(err) {
   if (err.code === "NO_TLS") return { code: "not_tls", message };
   const code = { ETIMEDOUT: "timeout", ECONNREFUSED: "refused", ECONNRESET: "reset", EPIPE: "reset", ENOTFOUND: "dns", EAI_AGAIN: "dns" }[err.code];
   if (code) return { code, message };
-  if (err.code?.startsWith?.("ERR_SSL") || /wrong version number|packet length/i.test(message)) return { code: "not_tls", message };
+  // A reply that isn't TLS at all (plain HTTP, for example) vs a TLS server we couldn't agree a
+  // handshake with (an alert, no shared protocol or cipher, an ML-DSA-only certificate).
+  if (/WRONG_VERSION_NUMBER|PACKET_LENGTH_TOO_LONG|HTTP_REQUEST/.test(err.code ?? "") || /wrong version number|packet length/i.test(message)) return { code: "not_tls", message };
+  if (err.code?.startsWith?.("ERR_SSL") || /alert|handshake/i.test(message)) return { code: "handshake", message };
   return { code: "other", message };
 }
 
